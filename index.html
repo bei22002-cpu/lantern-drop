@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 John Beimfohr. All rights reserved. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Drop — two-player Connect Four</title>
+<style>
+  :root {
+    --ink: #142033;
+    --paper: #f4efe4;
+    --card: #fffaf2;
+    --line: #d9cbb6;
+    --red: #c4452d;
+    --gold: #d7a12a;
+    --navy: #1d3b66;
+    --ok: #1f7a4d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+    background:
+      radial-gradient(circle at 10% 0%, #f7d9a8 0, transparent 32%),
+      radial-gradient(circle at 90% 10%, #c9d8f0 0, transparent 28%),
+      var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+  }
+  header, main { width: min(1080px, calc(100% - 32px)); margin: 0 auto; }
+  header { padding: 16px 0 4px; display: flex; justify-content: space-between; gap: 16px; align-items: end; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: clamp(1.8rem, 3vw, 2.5rem); letter-spacing: -0.03em; }
+  .tag { margin: 6px 0 0; max-width: 46ch; }
+  .pill { background: var(--navy); color: white; border-radius: 999px; padding: 8px 14px; font-size: 0.92rem; }
+  main { display: grid; grid-template-columns: 1fr 1fr 0.95fr; gap: 12px; padding: 10px 0 24px; }
+  section, .panel { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+  h2 { margin: 0 0 10px; font-size: 1.15rem; }
+  ol.rules { margin: 0; padding-left: 1.2rem; }
+  ol.rules li { margin: 0 0 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  button, .filebtn {
+    border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; cursor: pointer;
+    background: var(--navy); color: white;
+  }
+  button.secondary { background: #e7dccb; color: var(--ink); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  label { display: block; font-size: 0.9rem; margin-top: 10px; }
+  textarea, input {
+    width: 100%; margin-top: 4px; border: 1px solid var(--line); border-radius: 10px;
+    padding: 8px; font: inherit; background: white;
+  }
+  textarea { min-height: 72px; resize: vertical; }
+  .status { min-height: 1.4em; font-weight: 700; }
+  .board-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; grid-column: auto; }
+  .cols { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; width: min(100%, 340px); }
+  .cols button { background: #efe4d2; color: var(--ink); padding: 6px 0; }
+  .board {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+    width: min(100%, 340px); background: var(--navy); padding: 8px; border-radius: 16px;
+  }
+  .cell {
+    aspect-ratio: 1; border-radius: 50%; background: #f7f1e6;
+    box-shadow: inset 0 0 0 2px rgba(0,0,0,0.06);
+  }
+  .cell.red { background: var(--red); }
+  .cell.gold { background: var(--gold); }
+  .cell.win { outline: 3px solid white; }
+  .turn { font-size: 1.05rem; }
+  .hidden { display: none; }
+  .note { font-size: 0.9rem; color: #4b5568; }
+  @media (max-width: 980px) {
+    main { grid-template-columns: 1fr; }
+    header { align-items: start; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Lantern Drop</h1>
+      <p class="tag">A two-player Connect Four game. One person hosts, the other joins with a pasted code. No account and no shared room server.</p>
+    </div>
+    <div class="pill" id="modePill">Not connected</div>
+  </header>
+  <main>
+    <section>
+      <h2>How to play</h2>
+      <ol class="rules">
+        <li>Two people play from separate browsers or devices.</li>
+        <li>The host creates a game and copies the invite code. The guest pastes that code and copies the reply code back.</li>
+        <li>Red always moves first. On your turn, drop a disc into a column. It falls to the lowest empty space.</li>
+        <li>The first player to get four of their discs in a row — across, down, or diagonal — wins.</li>
+        <li>If every space fills and nobody has four in a row, the game is a draw.</li>
+        <li>After a finished game, either player can ask for a rematch. Red and gold swap who starts.</li>
+      </ol>
+      <p class="note">Same-computer practice: open this page in two tabs, host in one, join in the other. Across devices, both people need this same file open, then they exchange the codes by chat or message.</p>
+    </section>
+    <section>
+      <h2>Connect</h2>
+      <div class="row">
+        <button id="hostBtn" type="button">Host a game</button>
+        <button id="joinBtn" class="secondary" type="button">Join a game</button>
+        <button id="localBtn" class="secondary" type="button">Practice on this screen</button>
+      </div>
+      <div id="hostBox" class="hidden">
+        <label>Invite code — send this to the other player
+          <textarea id="offerOut" readonly></textarea>
+        </label>
+        <div class="row"><button id="copyOffer" class="secondary" type="button">Copy invite code</button></div>
+        <label>Paste their reply code
+          <textarea id="answerIn" placeholder="Paste the reply code here"></textarea>
+        </label>
+        <div class="row"><button id="acceptAnswer" type="button">Connect reply</button></div>
+      </div>
+      <div id="joinBox" class="hidden">
+        <label>Paste the invite code
+          <textarea id="offerIn" placeholder="Paste the invite code here"></textarea>
+        </label>
+        <div class="row"><button id="makeAnswer" type="button">Make reply code</button></div>
+        <label>Reply code — send this back to the host
+          <textarea id="answerOut" readonly></textarea>
+        </label>
+        <div class="row"><button id="copyAnswer" class="secondary" type="button">Copy reply code</button></div>
+      </div>
+      <p class="status" id="status">Choose host, join, or practice.</p>
+    </section>
+    <section class="board-wrap">
+      <p class="turn" id="turnLabel">The board unlocks when two players are ready.</p>
+      <div class="cols" id="cols"></div>
+      <div class="board" id="board" aria-label="Connect Four board"></div>
+      <div class="row">
+        <button id="rematchBtn" type="button" disabled>Ask for rematch</button>
+      </div>
+    </section>
+  </main>
+<script>
+(function () {
+  const COLS = 7, ROWS = 6;
+  const statusEl = document.getElementById("status");
+  const turnLabel = document.getElementById("turnLabel");
+  const boardEl = document.getElementById("board");
+  const colsEl = document.getElementById("cols");
+  const modePill = document.getElementById("modePill");
+  const rematchBtn = document.getElementById("rematchBtn");
+
+  let pc = null, channel = null;
+  let role = null; // host | guest | local
+  let myColor = null;
+  let state = freshState("red");
+  let localTurnLock = false;
+
+  function freshState(starter) {
+    return {
+      board: Array.from({ length: ROWS }, () => Array(COLS).fill(null)),
+      turn: starter,
+      starter: starter,
+      winner: null,
+      winCells: [],
+      draw: false,
+      lastMove: null
+    };
+  }
+
+  function setStatus(text) { statusEl.textContent = text; }
+  function setMode(text) { modePill.textContent = text; }
+
+  function render() {
+    boardEl.innerHTML = "";
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = document.createElement("div");
+        cell.className = "cell" + (state.board[r][c] ? " " + state.board[r][c] : "");
+        if (state.winCells.some(([wr, wc]) => wr === r && wc === c)) cell.classList.add("win");
+        boardEl.appendChild(cell);
+      }
+    }
+    const over = state.winner || state.draw;
+    rematchBtn.disabled = !over || !role;
+    if (!role) {
+      turnLabel.textContent = "The board unlocks when two players are ready.";
+      return;
+    }
+    if (state.winner) {
+      const you = state.winner === myColor;
+      turnLabel.textContent = (state.winner === "red" ? "Red" : "Gold") + " wins" + (role === "local" ? "." : you ? " — that’s you." : ".");
+    } else if (state.draw) {
+      turnLabel.textContent = "Draw. The board is full.";
+    } else if (role === "local") {
+      turnLabel.textContent = (state.turn === "red" ? "Red" : "Gold") + " to move.";
+    } else if (state.turn === myColor) {
+      turnLabel.textContent = "Your turn. You are " + (myColor === "red" ? "red" : "gold") + ".";
+    } else {
+      turnLabel.textContent = "Waiting for the other player.";
+    }
+    [...colsEl.children].forEach((btn, c) => {
+      btn.disabled = over || columnFull(c) || (role !== "local" && state.turn !== myColor);
+    });
+  }
+
+  function columnFull(c) { return state.board[0][c] !== null; }
+
+  function drop(col, color) {
+    if (state.winner || state.draw || state.turn !== color) return false;
+    for (let r = ROWS - 1; r >= 0; r--) {
+      if (!state.board[r][col]) {
+        state.board[r][col] = color;
+        state.lastMove = [r, col];
+        const win = findWin(r, col, color);
+        if (win) { state.winner = color; state.winCells = win; }
+        else if (state.board[0].every(Boolean)) state.draw = true;
+        else state.turn = color === "red" ? "gold" : "red";
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function findWin(r, c, color) {
+    const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+    for (const [dr, dc] of dirs) {
+      const cells = [[r, c]];
+      for (const sign of [1, -1]) {
+        let rr = r + dr * sign, cc = c + dc * sign;
+        while (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && state.board[rr][cc] === color) {
+          cells.push([rr, cc]);
+          rr += dr * sign; cc += dc * sign;
+        }
+      }
+      if (cells.length >= 4) return cells;
+    }
+    return null;
+  }
+
+  function send(msg) {
+    if (channel && channel.readyState === "open") channel.send(JSON.stringify(msg));
+  }
+
+  function applyRemote(msg) {
+    if (msg.type === "state") {
+      state = msg.state;
+      render();
+    } else if (msg.type === "drop" && role === "host") {
+      if (drop(msg.col, "gold")) {
+        send({ type: "state", state });
+        render();
+      }
+    } else if (msg.type === "rematch" && role === "host") {
+      startRematch();
+    }
+  }
+
+  function startRematch() {
+    const next = state.starter === "red" ? "gold" : "red";
+    state = freshState(next);
+    if (role === "host") send({ type: "state", state });
+    render();
+  }
+
+  function onCol(col) {
+    if (!role) return;
+    if (role === "local") {
+      if (localTurnLock) return;
+      if (drop(col, state.turn)) render();
+      return;
+    }
+    if (state.turn !== myColor) return;
+    if (role === "host") {
+      if (drop(col, "red")) { send({ type: "state", state }); render(); }
+    } else {
+      send({ type: "drop", col });
+    }
+  }
+
+  for (let c = 0; c < COLS; c++) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = "Drop";
+    b.disabled = true;
+    b.addEventListener("click", () => onCol(c));
+    colsEl.appendChild(b);
+  }
+  render();
+
+  function pack(desc) {
+    return btoa(unescape(encodeURIComponent(JSON.stringify({ type: desc.type, sdp: desc.sdp }))));
+  }
+  function unpack(text) {
+    const raw = JSON.parse(decodeURIComponent(escape(atob(text.trim()))));
+    if (!raw || !raw.type || !raw.sdp) throw new Error("bad code");
+    return raw;
+  }
+
+  function waitIce(peer) {
+    if (peer.iceGatheringState === "complete") return Promise.resolve();
+    return new Promise((resolve) => {
+      const t = setTimeout(resolve, 2000);
+      peer.addEventListener("icegatheringstatechange", () => {
+        if (peer.iceGatheringState === "complete") { clearTimeout(t); resolve(); }
+      });
+    });
+  }
+
+  function makePeer() {
+    const peer = new RTCPeerConnection({ iceServers: [] });
+    peer.addEventListener("connectionstatechange", () => {
+      if (peer.connectionState === "connected") {
+        setStatus("Connected. The game is live.");
+        setMode(role === "host" ? "Hosting · connected" : "Joined · connected");
+        document.getElementById("hostBox").classList.add("hidden");
+        document.getElementById("joinBox").classList.add("hidden");
+      } else if (peer.connectionState === "failed" || peer.connectionState === "disconnected") {
+        setStatus("The connection dropped. Host a new game and exchange fresh codes.");
+      }
+    });
+    return peer;
+  }
+
+  function bindChannel(ch) {
+    channel = ch;
+    channel.addEventListener("open", () => {
+      setStatus("Connected. Red moves first.");
+      document.getElementById("hostBox").classList.add("hidden");
+      document.getElementById("joinBox").classList.add("hidden");
+      if (role === "host") {
+        myColor = "red";
+        send({ type: "state", state });
+      } else {
+        myColor = "gold";
+      }
+      render();
+    });
+    channel.addEventListener("message", (ev) => {
+      try { applyRemote(JSON.parse(ev.data)); } catch (e) { setStatus("Got a bad game message."); }
+    });
+  }
+
+  document.getElementById("hostBtn").onclick = async () => {
+    resetNet();
+    role = "host";
+    myColor = "red";
+    state = freshState("red");
+    document.getElementById("hostBox").classList.remove("hidden");
+    document.getElementById("joinBox").classList.add("hidden");
+    setMode("Hosting · waiting");
+    setStatus("Creating invite code…");
+    pc = makePeer();
+    bindChannel(pc.createDataChannel("lantern"));
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await waitIce(pc);
+    document.getElementById("offerOut").value = pack(pc.localDescription);
+    setStatus("Send the invite code, then paste the reply code.");
+    render();
+  };
+
+  document.getElementById("joinBtn").onclick = () => {
+    resetNet();
+    role = "guest";
+    myColor = "gold";
+    document.getElementById("joinBox").classList.remove("hidden");
+    document.getElementById("hostBox").classList.add("hidden");
+    setMode("Joining");
+    setStatus("Paste the invite code from the host.");
+    render();
+  };
+
+  document.getElementById("makeAnswer").onclick = async () => {
+    try {
+      const offer = unpack(document.getElementById("offerIn").value);
+      pc = makePeer();
+      pc.addEventListener("datachannel", (ev) => bindChannel(ev.channel));
+      await pc.setRemoteDescription(offer);
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await waitIce(pc);
+      document.getElementById("answerOut").value = pack(pc.localDescription);
+      setStatus("Send the reply code back to the host and wait.");
+    } catch (e) {
+      setStatus("That invite code could not be read. Copy the whole code and try again.");
+    }
+  };
+
+  document.getElementById("acceptAnswer").onclick = async () => {
+    try {
+      const answer = unpack(document.getElementById("answerIn").value);
+      await pc.setRemoteDescription(answer);
+      setStatus("Reply accepted. Finishing the connection…");
+    } catch (e) {
+      setStatus("That reply code could not be read. Copy the whole code and try again.");
+    }
+  };
+
+  document.getElementById("copyOffer").onclick = async () => {
+    await copyText(document.getElementById("offerOut").value);
+  };
+  document.getElementById("copyAnswer").onclick = async () => {
+    await copyText(document.getElementById("answerOut").value);
+  };
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("Copied.");
+    } catch (e) {
+      setStatus("Copy failed. Select the code and copy it yourself.");
+    }
+  }
+
+  document.getElementById("localBtn").onclick = () => {
+    resetNet();
+    role = "local";
+    myColor = null;
+    state = freshState("red");
+    document.getElementById("hostBox").classList.add("hidden");
+    document.getElementById("joinBox").classList.add("hidden");
+    setMode("Practice · same screen");
+    setStatus("Practice mode: pass the device or take turns on this screen. This is not the separate-device game.");
+    render();
+  };
+
+  rematchBtn.onclick = () => {
+    if (role === "host" || role === "local") startRematch();
+    else send({ type: "rematch" });
+  };
+
+  function resetNet() {
+    if (channel) try { channel.close(); } catch (e) {}
+    if (pc) try { pc.close(); } catch (e) {}
+    channel = null; pc = null;
+  }
+
+  window.LanternDrop = {
+    getState: () => state,
+    getRole: () => role,
+    drop: onCol
+  };
+})();
+</script>
+</body>
+</html>
